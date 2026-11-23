@@ -56,6 +56,20 @@ for M in [LatticeWithGram(CartanMatrix("A4")), E8, Dual(E8 : Rescale := false), 
         Sprintf("ThetaSeriesFast, rank %o, det %o", Rank(M), Determinant(M)));
 end for;
 
+// from rank 14 on the glued series uses blocks of rank 4: an odd rank-15 lattice
+// (I + J, rescaled dual too) and an even rank-16 one (E8 + D8)
+G := IdentityMatrix(Z, 15) + Matrix(Z, 15, 15, [1 : i in [1..225]]);
+G[15, 15] +:= 2;
+for M in [LatticeWithGram(G), Dual(LatticeWithGram(G)),
+          LatticeWithGram(DiagonalJoin(CartanMatrix("E8"), CartanMatrix("D8")))] do
+    AssertEqual(~results, ThetaGlueBlockRank(M), 4, Sprintf("block rank 4 at rank %o", Rank(M)));
+    AssertTrue(~results, Eltseq(ThetaSeriesGlued(M, 12 : BlockRank := ThetaGlueBlockRank(M)))
+        eq Eltseq(ThetaSeries(M, 12)), Sprintf("glued theta, rank %o, det %o", Rank(M), Determinant(M)));
+    AssertTrue(~results, Eltseq(ThetaSeriesFast(M, 12)) eq Eltseq(ThetaSeries(M, 12)),
+        Sprintf("ThetaSeriesFast, rank %o, det %o", Rank(M), Determinant(M)));
+end for;
+AssertEqual(~results, ThetaGlueBlockRank(LatticeWithGram(IdentityMatrix(Z, 13))), 3, "block rank 3 at rank 13");
+
 // main's ThetaSeriesIncremental (7f06c1a) as FillGenus runs it: each step gets the whole budget
 // plus TimeoutCall's 1 s, as its charged time read 0.  Returns the precision it stores, whether
 // a step it finished came within 0.5 s of its limit, and the steps it finished.  Run on the same

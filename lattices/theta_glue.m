@@ -165,9 +165,15 @@ end intrinsic;
 
 intrinsic ThetaGlueBlockRank(L::Lat) -> RngIntElt
 {The block rank ThetaSeriesFast may glue L with, or 0 when it always calls
-ThetaSeries: for rank below 6 or a lattice that is not integral.}
+ThetaSeries: for rank below 6 or a lattice that is not integral.  From rank 14 on
+it is 4: with blocks of rank 3 the glue group is far larger (on the 99
+representatives of 16.16.9.01.61, median 18183 classes against 440 with blocks of
+rank 4).}
     if Rank(L) ge 6 and forall{x : x in Eltseq(GramMatrix(L)) | IsIntegral(x)} then
-        return 3;
+        // 40 representatives of 16.16.9.01.61 and their duals to N = 149, capped at
+        // 30 s each: 421 s and 72 of 80 finished with blocks of rank 3, 93 s and 79
+        // with rank 4; the same series where both finished.
+        return (Rank(L) ge 14) select 4 else 3;
     end if;
     return 0;
 end intrinsic;
