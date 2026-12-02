@@ -1,19 +1,7 @@
-// The genus of an odd lattice through its even sublattice.
-//
-// For an odd lattice L of even determinant the p-neighbour walk cannot use p = 2
-// and runs at p = 3, where newNeighbours computes the orbits of Aut(L) on the
-// (3^n - 1)/2 lines of L/3L.  At rank 16 that is 21.5 million lines and 60-90 s
-// for every lattice the walk expands, so a rank-16 walk hardly gets started
-// within the fill timeout.
-//
-// The even sublattice L0 = {x in L : x.x even} has index 2 in L, and every N in
-// the genus of L is M + Zv for its own even sublattice M, which lies in the genus
-// of L0 (determined by the genus of L), and a class v of order 2 in M^#/M with
-// v.v odd.  An isometry N -> N' maps M onto M' and v onto v', so the classes of
-// the genus of L are in bijection with the pairs (M, Aut(M)-orbit of such v) with
-// M + Zv in the genus of L, M running over the classes of the genus of L0.  L0 is
-// even, so its genus is walked at p = 2 (2^n - 1 lines), and no isometry tests
-// are needed between the odd classes.
+// The genus of an odd lattice L of even determinant through its even sublattice
+// L0, which has index 2 and is walked at p = 2 instead of p = 3: the classes of
+// the genus of L are the pairs (M, Aut(M)-orbit of v), M a class of the genus of
+// L0 and v of order 2 in M^#/M with v.v odd and M + Zv in the genus of L.
 
 // One lattice per class of the genus of L among the overlattices M + Zv of M,
 // with the order of the automorphism group of each.  M is the even sublattice of
@@ -65,7 +53,10 @@ intrinsic GenusRepresentativesOddViaEven(L::Lat : even_reps := []) -> SeqEnum, B
 from the classes of the genus of its even sublattice (computed with
 GenusRepresentativesFaster, i.e. walked at p = 2, unless given as even_reps).  The
 second value is true when the representatives account for the whole mass of the
-genus.}
+genus.  N = M + Zv has M as its even sublattice, so an isometry N -> N' maps M onto
+M' and v onto v': distinct pairs (M, orbit of v) give distinct classes, and no
+isometry tests are needed.  The p = 3 walk this replaces orbits Aut(L) on the
+(3^n - 1)/2 lines of L/3L, 21.5 million at rank 16, 60-90 s per lattice expanded.}
     require IsPositiveDefinite(GramMatrix(L)) : "L must be positive definite";
     require not IsEven(L) : "L must be odd";
     if #even_reps eq 0 then

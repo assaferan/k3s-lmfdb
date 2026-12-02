@@ -681,13 +681,10 @@ function glue_scored(L, dual_norm_bound, rank_cap, use_cache, max_vecs)
         return 0;
     end function;
     Sort(~scored, cmp);
-    // Keep up to four candidates that can actually succeed.  Two glue classes
-    // often give isometric parents with the same (o, m) (e.g. classes in one
-    // Aut(L)-orbit); their descents are the same, so only the first is kept.
-    // A candidate whose parent P already has more than max_vecs type vectors
-    // is dropped before the recursion enumerates its whole genus: the descent
-    // would give up on P's class anyway, and checking P costs one bounded
-    // short-vector run instead of a parent-genus enumeration.
+    // Keep up to four candidates that can succeed: drop a parent isometric to an
+    // earlier one with the same (o, m) (same descent), and one with more than
+    // max_vecs type vectors, which the descent would give up on only after
+    // enumerating its whole genus.
     kept := [];
     seen := [];        // <o, m, P> of every candidate examined
     seen_graphs := [* *];
