@@ -68,4 +68,13 @@ reps := reps_of(DirectSum(cartan("E8"), cartan("A1")));
 AssertTrue(~results, NeighbourAdjacencyMatrix([ScaledLattice(L, 3) : L in reps], 3) eq NeighbourAdjacencyMatrix(reps, 3),
       "E8+A1 scaled by 3, p = 3: same matrix");
 
+// 4 | det: only the neighbours from lines outside the radical of L/2L count, as
+// in AdjacencyMatrix (30 for A1+A5, also Magma's value; brute force over all
+// index-2 sublattices finds 65 in the genus).  Odd branch: I4+[4], 2 against 6.
+AssertTrue(~results, NeighbourAdjacencyMatrix(reps_of(DirectSum(cartan("A1"), cartan("A5"))), 2)
+           eq Matrix(Integers(), 1, 1, [30]), "A1+A5, p = 2: AdjacencyMatrix's convention");
+AssertTrue(~results, NeighbourAdjacencyMatrix(reps_of(DirectSum(StandardLattice(4),
+           LatticeWithGram(Matrix(Integers(), 1, 1, [4])))), 2) eq Matrix(Integers(), 1, 1, [2]),
+           "I4+[4], p = 2: lines outside the radical only");
+
 Report(~results, "test_adjacency");

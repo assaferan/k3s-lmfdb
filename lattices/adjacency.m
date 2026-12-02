@@ -12,6 +12,14 @@
 // {x in L : (x, v) even} + Z w/2, for the lifts w = v and w = v + 2b with (v, b)
 // odd.  Magma's Neighbor refuses these when det(L) is even, so they are built
 // directly.
+//
+// Convention: one neighbour (two for L odd at p = 2) per isotropic line <v> of
+// L/pL with v outside the radical, dropping neighbours outside the genus.  That is
+// how Magma's AdjacencyMatrix counts, except that it gives zero for odd genera at
+// p = 2, and [0] on A1^4 where this gives [2].  At p = 2 with 4 | det this can miss
+// 2-neighbours in the genus: A1+A5 gets 30 (Magma's value too) against 65 by brute
+// force over all index-2 sublattices.  With 2 || det the two counts agreed on the
+// four genera checked (I3+[2], I4+[2], I5+[6], A1+E6).
 
 import !"/Lattice/Lat/neighbors.m" : Adjust, IsNonsingularVector;
 
@@ -39,7 +47,12 @@ intrinsic NeighbourAdjacencyMatrix(reps::SeqEnum, p::RngIntElt) -> AlgMatElt
 {The p-neighbour adjacency matrix of the genus with the complete list of class
 representatives reps, in the orientation of Magma's AdjacencyMatrix: entry
 [i, j] is the number of p-neighbours of reps[j] isometric to reps[i].  Unlike
-AdjacencyMatrix, it is correct for odd genera at p = 2.}
+AdjacencyMatrix, it is correct for odd genera at p = 2.  It counts only the
+neighbours in the genus from isotropic lines <v> of L/pL with v outside the
+radical of L/pL, as AdjacencyMatrix does except for odd genera at p = 2 (where
+AdjacencyMatrix gives zero) and on A1^4 (where it gives [0] and this gives [2]).
+At p = 2 with 4 | det(L) there can be 2-neighbours in the genus that are not of
+this form, and they are not counted.}
     require #reps gt 0 and forall{L : L in reps | Type(L) eq Lat} :
         "Argument 1 must be a nonempty sequence of lattices";
     require IsPrime(p) : "Argument 2 must be prime";
