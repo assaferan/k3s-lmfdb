@@ -182,9 +182,13 @@ intrinsic LabelPath(folder::MonStgElt, label::MonStgElt : Create := false) -> Mo
 end intrinsic;
 
 intrinsic AutPreservesGram(A::GrpMat, L::Lat) -> BoolElt
-{True if every generator g of A satisfies g * G * g^T eq G, where G is the Gram matrix of L, i.e. A acts as isometries of L in the coordinates of L's basis (the frame AutomorphismGroup(L) uses)}
+{True if every generator g of A satisfies g * G * g^T eq G, where G is the Gram matrix of L, i.e. A acts as isometries of L in the coordinates of L's basis (the frame AutomorphismGroup(L) uses). False if the degree of A is not the rank of L.}
     G := ChangeRing(GramMatrix(L), Rationals());
-    require Degree(A) eq NumberOfRows(G) : "A must have degree the rank of L";
+    // A stored group of the wrong degree is a frame mismatch too; connect calls
+    // this outside its try, so return false rather than raise.
+    if Degree(A) ne NumberOfRows(G) then
+        return false;
+    end if;
     return forall{g : g in Generators(A) |
                   h * G * Transpose(h) eq G where h := ChangeRing(g, Rationals())};
 end intrinsic;

@@ -99,6 +99,16 @@ conj := sub<GL(8, Integers()) | [ChangeRing(T * ChangeRing(g, Rationals()) * Ti,
                                  : g in Generators(AE8)]>;
 AssertEqual(~results, AutPreservesGram(conj, E8s), true,
     "AutPreservesGram E8 group conjugated into the scrambled frame");
+// A group of the wrong degree is rejected, not raised on: connect_genus.m calls
+// AutPreservesGram outside its try, so an error there would abort connect.
+raised := false;
+ok := true;
+try
+    ok := AutPreservesGram(AutomorphismGroup(Lattice("A", 2)), E8);
+catch e
+    raised := true;
+end try;
+AssertEqual(~results, <raised, ok>, <false, false>, "AutPreservesGram A2 group on E8 (degree 2 vs rank 8)");
 
 // ---- RankOneIrregularityWitness on synthetic genus theta data
 thetas := [[1, 0, 1, 0, 1], [1, 0, 1, 1, 1]];
