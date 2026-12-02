@@ -415,7 +415,8 @@ default), lattices with equal hashes are compared by IsIsometricWeyl; otherwise
 by aut_graph (use_aut_graph) or by canonical forms.  An odd lattice of even
 determinant cannot be walked at p = 2; from rank odd_via_even_rank on, its genus
 is found through the genus of its even sublattice instead (see odd_via_even.m),
-and only the first return value is set.  The threshold is measured on 433 such
+and only the first return value is set; the even sublattice is walked with the
+same options.  The threshold is measured on 433 such
 definite genera of mass < 5 and rank 3-11 from the July 2026 census (up to 50 per
 rank, 300 s each): the two routes give the same class numbers; the even sublattice
 cuts the total time by 39% at rank 7 and finishes twice as many genera at ranks
@@ -423,7 +424,9 @@ cuts the total time by 39% at rank 7 and finishes twice as many genera at ranks
 the p = 3 walk takes 60-90 s per lattice expanded.}
     if (IsEven(Determinant(pd)) and not IsEven(pd)) and (p eq 2) then
         if Rank(pd) ge odd_via_even_rank and #done eq 0 then
-            reps, ok := GenusRepresentativesOddViaEven(pd);
+            L0 := LatticeWithGram(GramMatrix(EvenSublattice(pd)));
+            even := GenusRepresentativesFaster(L0 : bd := bd, aut_gp_fn := aut_gp_fn, nb_fn := nb_fn, cf_fn := cf_fn, use_aut_graph := use_aut_graph, isom_weyl := isom_weyl, hash := hash, thorough := thorough, find_canonical := find_canonical);
+            reps, ok := GenusRepresentativesOddViaEven(pd : even_reps := [x : x in even]);
             if ok then return {@ x : x in reps @}, [], [], Rationals() ! 0; end if;
             vprintf Genus, 1: "odd-via-even: mass does not check, walking at p = 3\n";
         end if;

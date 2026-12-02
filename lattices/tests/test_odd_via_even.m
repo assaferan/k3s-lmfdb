@@ -48,5 +48,20 @@ AssertTrue(~results, ok, "I4 + 2I2 from given even classes: mass");
 AssertEqual(~results, #R, #GenusRepresentativesFaster(L : odd_via_even_rank := 100),
             "I4 + 2I2 from given even classes: class number");
 
+// The even sublattice is walked with the caller's options: with isom_weyl and
+// use_aut_graph off and every hash equal, the walk must call cf_fn.
+L := LatticeWithGram(DiagonalJoin(CartanMatrix("A2"), DiagonalMatrix(Z, [1, 1, 2])));
+cf := function(x) error "cf_fn called"; end function;
+for r in [3, 100] do   // 3: the even sublattice; 100: the p = 3 walk, a control
+    called := false;
+    try
+        _ := GenusRepresentativesFaster(L : isom_weyl := false, use_aut_graph := false, cf_fn := cf,
+                                        hash := func<x | 0>, odd_via_even_rank := r);
+    catch e
+        called := Position(e`Object, "cf_fn called") gt 0;
+    end try;
+    AssertTrue(~results, called, Sprintf("A2 + I2 + <2>, odd_via_even_rank %o: options reach the walk", r));
+end for;
+
 Report(~results, "test_odd_via_even");
 end procedure();
