@@ -85,13 +85,16 @@ end intrinsic;
 // its form from rho_form, or G when M has no roots.
 function weyl_forms(L)
     if not assigned L`WeylForms then
-        ones := [x[1] : x in ShortVectors(L, 1, 1)];
+        // OrthogonalComplementFaster mixes L- and ambient coordinates, so work in
+        // a copy with the identity basis; the result is still cached on L.
+        Lg := LatticeWithGram(ChangeRing(GramMatrix(L), Integers()));
+        ones := [x[1] : x in ShortVectors(Lg, 1, 1)];
         if #ones eq 0 then
-            k := 0; M := L;
+            k := 0; M := Lg;
         else
-            E := sub<L | ones>;
+            E := sub<Lg | ones>;
             k := Rank(E);
-            M := OrthogonalComplementFaster(L, E);
+            M := OrthogonalComplementFaster(Lg, E);
         end if;
         G := Rank(M) eq 0 select ZeroMatrix(Integers(), 0, 0)
              else LLLGram(ChangeRing(GramMatrix(M), Integers()));
@@ -111,7 +114,16 @@ transitive on those, so M_1 and M_2 are isometric exactly when some isometry
 carries rho_1 to rho_2; Plesken-Souvignier on F_i = 2G_i + u_i u_i^T, with G_i
 as extra form, decides that.  The forms are cached on the lattices, so testing
 one lattice against many costs one form each.  Without roots this is
-IsIsometric(M_1, M_2).}
+IsIsometric(M_1, M_2).  L1 and L2 must be positive definite and integral.}
+    // The norm-1 split and rho_form need integrality, and the Weyl chambers need
+    // definiteness; a Lat built with CheckPositive := false can be indefinite.
+    require IsIntegral(L1) and IsIntegral(L2) and
+            IsPositiveDefinite(GramMatrix(L1)) and IsPositiveDefinite(GramMatrix(L2)) :
+        "L1 and L2 must have integral, positive definite Gram matrices";
+    // ShortVectors refuses rank 0, and equal k and roots do not force equal
+    // rank (Z^2 against Z^2 + [4,2;2,4]), so compare ranks first.
+    if Rank(L1) ne Rank(L2) then return false; end if;
+    if Rank(L1) eq 0 then return true; end if;
     w1 := weyl_forms(L1); w2 := weyl_forms(L2);
     if w1[1] ne w2[1] or w1[3] ne w2[3] then return false; end if;
     // splitting off Z^k first matters: a lattice Z^15 + (rank 1) took 38 s

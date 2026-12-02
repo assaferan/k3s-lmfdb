@@ -76,4 +76,49 @@ for c in pairs do
     AssertEqual(~results, IsIsometricWeyl(c[2], c[3]), c[4], "IsIsometricWeyl: " cat c[1]);
 end for;
 
+// IsIsometricWeyl refuses a non-integral, indefinite or semidefinite Gram
+// matrix instead of failing deep inside weyl_forms.  Each bad lattice is tried
+// as L1 and as L2, so dropping any one of the four checks fails a case.
+function refusal(L1, L2)
+    msg := "";
+    try
+        _ := IsIsometricWeyl(L1, L2);
+    catch e
+        msg := e`Object;
+    end try;
+    // Magma wraps long error messages, so compare with the whitespace removed
+    return "musthaveintegral,positivedefiniteGrammatrices" in &cat Split(msg, " \n");
+end function;
+// A2 scaled by 1/2, whose norm-1 vectors do not split off; CheckPositive := false
+// lets Lat hold diag(1, -1), and diag(1, 0) otherwise aborts in the kernel.
+bad := [* <"a non-integral", LatticeWithGram(Matrix(Rationals(), 2, 2, [1, 1/2, 1/2, 1]))>,
+          <"an indefinite", LatticeWithGram(DiagonalMatrix(Integers(), [1, -1]) : CheckPositive := false)>,
+          <"a semidefinite", LatticeWithGram(DiagonalMatrix(Integers(), [1, 0]) : CheckPositive := false)> *];
+for b in bad do
+    AssertTrue(~results, refusal(b[2], StandardLattice(2)),
+               "IsIsometricWeyl refuses " cat b[1] cat " Gram matrix as L1");
+    AssertTrue(~results, refusal(StandardLattice(2), b[2]),
+               "IsIsometricWeyl refuses " cat b[1] cat " Gram matrix as L2");
+end for;
+
+// A basis other than the identity: weyl_forms once mixed L- and ambient
+// coordinates, so this returned false, and degree > rank raised an error.
+LB := LatticeWithBasis(Matrix(Integers(), 2, 2, [1, 1, 0, 1]), Matrix(Integers(), 2, 2, [1, 0, 0, 2]));
+AssertEqual(~results, IsIsometricWeyl(LB, LatticeWithGram(GramMatrix(LB))), true,
+            "IsIsometricWeyl: non-identity basis vs its Gram matrix");
+LD := sub<StandardLattice(3) | [1, 0, 0], [0, 1, 1]>;
+AssertEqual(~results, IsIsometricWeyl(LD, LatticeWithGram(GramMatrix(LD))), true,
+            "IsIsometricWeyl: degree 3, rank 2 vs its Gram matrix");
+AssertEqual(~results, IsIsometricWeyl(LD, StandardLattice(2)), false,
+            "IsIsometricWeyl: degree 3, rank 2 vs Z^2");
+
+// Rank 0 is isometric only to rank 0, as for IsIsometric; ranks are compared
+// before the roots, which agree for Z^2 and Z^2 + rootless.
+L0 := sub<StandardLattice(2) | >;
+AssertEqual(~results, IsIsometricWeyl(L0, sub<StandardLattice(3) | >), true,
+            "IsIsometricWeyl: rank 0 vs rank 0");
+AssertEqual(~results, IsIsometricWeyl(L0, rootless), false, "IsIsometricWeyl: rank 0 vs rootless");
+AssertEqual(~results, IsIsometricWeyl(StandardLattice(2), DirectSum(StandardLattice(2), rootless)), false,
+            "IsIsometricWeyl: Z^2 vs Z^2+rootless (same k and roots, other rank)");
+
 Report(~results, "test_aut_weyl");
