@@ -63,5 +63,10 @@ for r in [3, 100] do   // 3: the even sublattice; 100: the p = 3 walk, a control
     AssertTrue(~results, called, Sprintf("A2 + I2 + <2>, odd_via_even_rank %o: options reach the walk", r));
 end for;
 
+// Rank 2 is never sent to the even sublattice, whose walk would not end.
+L := LatticeWithGram(DiagonalMatrix(Z, [1, 2]));
+R := GenusRepresentativesFaster(L : odd_via_even_rank := 2);
+AssertEqual(~results, #R, 1, "<1,2> with odd_via_even_rank 2: class number");
+
 Report(~results, "test_odd_via_even");
 end procedure();
