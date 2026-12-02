@@ -49,16 +49,18 @@ function odd_overlattices(M, GL)
 end function;
 
 intrinsic GenusRepresentativesOddViaEven(L::Lat : even_reps := []) -> SeqEnum, BoolElt
-{Representatives of the classes of the genus of the odd positive definite lattice L,
-from the classes of the genus of its even sublattice (computed with
-GenusRepresentativesFaster, i.e. walked at p = 2, unless given as even_reps).  The
-second value is true when the representatives account for the whole mass of the
+{Representatives of the classes of the genus of the odd positive definite lattice L
+of rank at least 3, from the classes of the genus of its even sublattice (computed
+with GenusRepresentativesFaster, i.e. walked at p = 2, unless given as even_reps).
+The second value is true when the representatives account for the whole mass of the
 genus.  N = M + Zv has M as its even sublattice, so an isometry N -> N' maps M onto
 M' and v onto v': distinct pairs (M, orbit of v) give distinct classes, and no
 isometry tests are needed.  The p = 3 walk this replaces orbits Aut(L) on the
 (3^n - 1)/2 lines of L/3L, 21.5 million at rank 16, 60-90 s per lattice expanded.}
     require IsPositiveDefinite(GramMatrix(L)) : "L must be positive definite";
     require not IsEven(L) : "L must be odd";
+    // At rank 2 the even sublattice has even determinant and its walk never ends.
+    require Rank(L) ge 3 : "L must have rank at least 3";
     if #even_reps eq 0 then
         L0 := LatticeWithGram(GramMatrix(EvenSublattice(L)));
         even_reps := [x : x in GenusRepresentativesFaster(L0)];

@@ -68,5 +68,14 @@ L := LatticeWithGram(DiagonalMatrix(Z, [1, 2]));
 R := GenusRepresentativesFaster(L : odd_via_even_rank := 2);
 AssertEqual(~results, #R, 1, "<1,2> with odd_via_even_rank 2: class number");
 
+// Called directly at rank 2, GenusRepresentativesOddViaEven refuses.
+refused := false;
+try
+    _ := GenusRepresentativesOddViaEven(L);
+catch e
+    refused := Position(e`Object, "rank at least 3") gt 0;
+end try;
+AssertTrue(~results, refused, "<1,2> passed to GenusRepresentativesOddViaEven: refused");
+
 Report(~results, "test_odd_via_even");
 end procedure();
