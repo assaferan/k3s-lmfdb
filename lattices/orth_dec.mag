@@ -139,10 +139,22 @@ summands of an orthogonal decomposition of L and merged: the successive minima o
 an orthogonal sum are the sorted union of those of its summands.}
     // SuccessiveMinima(I_k + M) enumerates the vectors of I_k up to the largest
     // minimum of M, e.g. up to norm 13 for I_14 + <13> (79 s at rank 15).
-    comps := [C : C in OrthogonalDecompositionFaster(L) | Rank(C) gt 0];
-    // the summands must span L, not just a sublattice of finite index
-    assert &+[Rank(C) : C in comps] eq Rank(L);
-    assert &*[Determinant(C) : C in comps] eq Determinant(L);
+    // orth_dec needs an integral Gram matrix in L's own coordinates (it fails on
+    // Degree(L) gt Rank(L)); the minima do not depend on the basis.
+    G := GramMatrix(L);
+    if not forall{x : x in Eltseq(G) | Denominator(Rationals() ! x) eq 1} then
+        mins := SuccessiveMinima(L);
+        return mins;
+    end if;
+    M := LatticeWithGram(ChangeRing(G, Integers()));
+    comps := [C : C in OrthogonalDecompositionFaster(M) | Rank(C) gt 0];
+    // the summands must span M, not just a sublattice of finite index; if they
+    // do not, enumerate on L itself as before
+    if &+[Integers() | Rank(C) : C in comps] ne Rank(M) or
+       &*[Integers() | Determinant(C) : C in comps] ne Determinant(M) then
+        mins := SuccessiveMinima(L);
+        return mins;
+    end if;
     mins := &cat[(Rank(C) eq 1) select [Minimum(C)] else SuccessiveMinima(C) : C in comps];
     return Sort(mins);
 end intrinsic;

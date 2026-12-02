@@ -46,5 +46,21 @@ for G in [* DiagonalMatrix(Z, [1,1,1,1,1,1,1,1,13]),
                 Sprintf("SuccessiveMinimaFaster, rank %o det %o", Nrows(G), Determinant(G)));
 end for;
 
+// Inputs OrthogonalDecompositionFaster cannot take directly: a decomposable
+// lattice of degree > rank, and a non-integral Gram matrix.  These must give
+// SuccessiveMinima's answer, not an error.
+Z4 := StandardLattice(4);
+for tup in [* <DirectSum(Lattice("A", 2), StandardLattice(1)), "A2 + I1 in degree 4">,
+              <sub<Z4 | [Z4 | [1,1,0,0], [0,0,1,1], [0,0,0,3]]>, "rank 3 sublattice of Z^4">,
+              <LatticeWithGram(Matrix(Rationals(), 2, 2, [1/2,0, 0,3])), "<1/2> + <3>"> *] do
+    try
+        smf := SuccessiveMinimaFaster(tup[1]);
+    catch e
+        smf := "error";
+    end try;
+    AssertEqual(~results, Sprint(smf), Sprint(SuccessiveMinima(tup[1])),
+                "SuccessiveMinimaFaster, " * tup[2]);
+end for;
+
 Report(~results, "test_canonical_form");
 end procedure();
