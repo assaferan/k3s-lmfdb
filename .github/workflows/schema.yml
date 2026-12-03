@@ -5,13 +5,9 @@ name: schema
 # rows it would silently drop (a column whose upload would be all nulls).
 # Plain Python: no Magma, no Sage, no secrets.
 #
-# Deliberately a separate workflow on `pull_request`, NOT a job in tests.yml:
-# tests.yml uses pull_request_target, so its PR code runs with secrets, a
-# write-capable token and the default branch's cache, and has to sit behind a
-# write-access gate. This check needs none of that. Under `pull_request` a fork
-# PR runs with a read-only token, no secrets and its own cache scope, so it is
-# safe ungated -- and it runs for every contributor, including PR authors who
-# would not pass the gate.
+# A separate workflow, not a job in tests.yml: tests.yml skips its Magma
+# jobs whenever the Magma secrets are absent, which includes every fork PR,
+# while this check needs no secrets and so runs for every contributor.
 
 on:
   push:
