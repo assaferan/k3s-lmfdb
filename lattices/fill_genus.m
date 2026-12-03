@@ -22,29 +22,53 @@ intrinsic StringToReal(s::MonStgElt) -> RngIntElt
     return #t eq 1 select RealField()!n else RealField()!n + s*RealField()!StringToInteger(t[2])/10^#t[2];
 end intrinsic;
 
-intrinsic ThetaSeriesIncremental(L::Lat, target_prec::RngIntElt, timeout::RngIntElt) -> SeqEnum, RngIntElt, Assoc
-{Compute the theta series coefficients of L, doubling the precision until either target_prec is reached or the time budget timeout (in seconds) is exhausted (or computing target_prec at once when ThetaSeriesFast glues blocks, whose cost hardly depends on the precision). Returns the coefficient sequence obtained, the precision actually reached, and an associative array mapping each precision computed to the time (in seconds) it took to compute the theta series to that precision.}
+intrinsic ThetaSeriesIncremental(L::Lat, target_prec::RngIntElt, timeout::RngIntElt : GlueCostScale := 1) -> SeqEnum, RngIntElt, Assoc
+{Compute the theta series coefficients of L, doubling the precision with ThetaSeries until either target_prec is reached or the time budget timeout (in seconds) is exhausted; each doubling step gets the rest of the budget (rounded up, plus TimeoutCall's 1 s buffer), charged with the time the earlier doubling steps took. When ThetaSeriesCosts (with GlueCostScale) predicts that ThetaSeriesGlued beats ThetaSeries, it is tried once, straight to target_prec, before the first doubling step predicted to cost more than it, with the time that step gets. Its time is not charged: if it does not finish, the doubling steps go on with the same time as if it had not been tried, so a series can take up to that much longer than the budget. Returns the coefficient sequence obtained, the precision actually reached, and an associative array mapping each precision computed to the time (in seconds) it took to compute the theta series to that precision.}
     best_theta := [];
     best_prec := 0;
     theta_elapsed := AssociativeArray();
     remaining := timeout;
     prec := Maximum(16, Minimum(L) + 4);
-    // ThetaSeriesFast glues blocks from rank 6 on (integral L); its cost there is
-    // mostly a fixed overhead (the sum over the glue group), nearly the same at
-    // precision 16 as at 150, so the doubling steps below would each pay it again.
-    // Go straight to the target instead.
-    if Rank(L) ge 6 and forall{x : x in Eltseq(GramMatrix(L)) | IsIntegral(x)} then
-        prec := Maximum(prec, target_prec);
-    end if;
+    // The glued series costs nearly the same at precision 16 as at 150 (mostly the sum
+    // over the glue group), so doubling steps would each pay it again: go straight to
+    // the target, at most once.
+    enum, glued := ThetaSeriesCosts(L, target_prec - 1 : GlueCostScale := GlueCostScale);
+    glue := glued ge 0 and glued lt enum;
+    // ThetaSeries to precision p: the estimate at the target, scaled by the volume
+    step_cost := func<p | enum * ((p - 1) / (target_prec - 1))^(Rank(L) / 2)>;
     // Loop on best_prec, not prec: with prec doubling from 16, testing prec le
     // target_prec stopped at 128 for a target of 150, so the target was never reached.
     while best_prec lt target_prec and remaining gt 0 do
         current_prec := Minimum(prec, target_prec);
+        allowance := Max(1, Ceiling(remaining));
+        // Never at the cost of a precision the doubling reaches: the glued step is not
+        // charged to the budget, so whether or not it finishes, every doubling step gets
+        // the time it would get without it.  It goes before the first doubling step it is
+        // predicted to beat, so the steps before it cost less than it each.
+        if glue and glued lt step_cost(current_prec) then
+            glue := false;
+            if glued le allowance + 1 then
+                t0 := Realtime();
+                success, theta := TimeoutCall(allowance, ThetaSeriesGlued, <L, target_prec - 1>, 1 :
+                    Parameters := [<"BlockRank", ThetaGlueBlockRank(L)>]);
+                e := Realtime(t0);
+                if success then
+                    vprintf FillGenus, 1 : "Glued theta series to precision %o in %o s\n", target_prec, e;
+                    theta_elapsed[target_prec] := e;
+                    return Eltseq(theta[1]), target_prec, theta_elapsed;
+                end if;
+                vprintf FillGenus, 1 : "Glued theta series timed out after %o s; doubling from precision %o with %o s, as without it\n",
+                    e, current_prec, remaining;
+            else
+                vprintf FillGenus, 1 : "Glued theta series (%o s predicted) does not fit in %o s; doubling only\n",
+                    glued, allowance + 1;
+            end if;
+        end if;
         // Time the call here: the elapsed TimeoutCall returns does not measure the
         // child's work (it read 0.000 for steps that took seconds), so the budget
         // was never charged and the recorded timings were all 0.
         t0 := Realtime();
-        success, theta := TimeoutCall(Ceiling(remaining), ThetaSeriesFast, <L, current_prec - 1>, 1);
+        success, theta := TimeoutCall(allowance, ThetaSeries, <L, current_prec - 1>, 1);
         e := Realtime(t0);
         if not success then
             vprintf FillGenus, 1 : "Theta series timed out at precision %o\n", current_prec;
@@ -52,24 +76,13 @@ intrinsic ThetaSeriesIncremental(L::Lat, target_prec::RngIntElt, timeout::RngInt
         end if;
         best_theta := Eltseq(theta[1]);
         best_prec := current_prec;
-        // ThetaSeriesFast recomputes the whole series each time, so this elapsed time
+        // ThetaSeries recomputes the whole series each time, so this elapsed time
         // is the cost of computing theta to current_prec (which is what SetHashes
         // uses to cost theta-based hashing).
         theta_elapsed[current_prec] := e;
         vprintf FillGenus, 1 : "Theta series to precision %o in %o s\n", current_prec, e;
-        if current_prec ge target_prec then break; end if;
         remaining -:= e;   // the measured time: Ceiling charged >= 1 s per step
         prec *:= 2;
-        // Do not start a step that cannot finish: a killed step wastes the rest of
-        // the budget, which counts against the genus's timelimit.  The cost grows
-        // like the number of vectors enumerated: prec^(3/2) for the glued series
-        // (blocks of rank 3, see ThetaSeriesFast) and prec^(n/2) for ThetaSeries.
-        expo := (Rank(L) ge 6) select 3 / 2 else Rank(L) / 2;
-        if e * (Minimum(prec, target_prec) / current_prec)^expo gt remaining then
-            vprintf FillGenus, 1 : "Theta series to precision %o would not fit in %o s\n",
-                Minimum(prec, target_prec), remaining;
-            break;
-        end if;
     end while;
     return best_theta, best_prec, theta_elapsed;
 end intrinsic;
