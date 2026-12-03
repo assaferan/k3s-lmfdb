@@ -56,11 +56,10 @@ for M in [LatticeWithGram(CartanMatrix("A4")), E8, Dual(E8 : Rescale := false), 
         Sprintf("ThetaSeriesFast, rank %o, det %o", Rank(M), Determinant(M)));
 end for;
 
-// main's ThetaSeriesIncremental (7f06c1a) as it runs in FillGenus, where the elapsed time it
-// charged read 0, so each step got the whole budget (plus TimeoutCall's 1 s Buffer).  Returns
-// the precision it stores, whether a step it finished came within 0.5 s of that limit, and the
-// precisions of the steps it finished.  Comparing with it on the same machine keeps the checks
-// below independent of its speed.
+// main's ThetaSeriesIncremental (7f06c1a) as FillGenus runs it: each step gets the whole budget
+// plus TimeoutCall's 1 s, as its charged time read 0.  Returns the precision it stores, whether
+// a step it finished came within 0.5 s of its limit, and the steps it finished.  Run on the same
+// machine, so the checks below do not depend on its speed.
 main_incremental := function(L, target_prec, timeout)
     best_prec := 0; close := false; done := [];
     prec := Maximum(16, Minimum(L) + 4);
@@ -80,7 +79,7 @@ end function;
 // at least main's precision, unless main finished a step within timing noise of its limit
 at_least_main := function(L, target_prec, timeout, prec)
     mp, close := main_incremental(L, target_prec, timeout);
-    return prec ge mp or close, mp;
+    return prec ge mp or close, mp, close;
 end function;
 // at least main's precision, and, when the glued step did not finish (no key target_prec),
 // every doubling step main's loop finished was finished too; unless main finished a step
@@ -123,6 +122,29 @@ ok, mp := doubled_as_main(L, 150, 3, prec, el);
 AssertTrue(~results, ok and 16 in Keys(el),
     Sprintf("timed-out glued step: doubling still reaches %o, at least main's %o", prec, mp));
 
+// FillGenus charges glued steps that time out to a glue budget per genus (the 4th value is
+// what to charge).  With none left, no glued step is tried; with 2 s, it gets 2 s, not the
+// 10 s its doubling step gets; and once that is spent, the next series tries none.
+t0 := Realtime();
+th, prec, el, lost := ThetaSeriesIncremental(L, 150, 10 : GlueCostScale := 0, GlueBudget := 0);
+AssertTrue(~results, lost eq 0 and prec eq 150 and Realtime(t0) lt 5,
+    Sprintf("glue budget 0: no glued step (%o s charged, precision %o)", lost, prec));
+glue_budget := 2;
+th, prec, el, lost := ThetaSeriesIncremental(L, 150, 10 : GlueCostScale := 0, GlueBudget := Max(0, glue_budget));
+glue_budget -:= lost;
+AssertTrue(~results, lost ge 1 and lost lt 5 and prec eq 150,
+    Sprintf("glue budget 2: the glued step gets 2 s (%o s charged, precision %o)", lost, prec));
+th, prec, el, lost := ThetaSeriesIncremental(L, 150, 10 : GlueCostScale := 0, GlueBudget := Max(0, glue_budget));
+AssertTrue(~results, lost eq 0 and prec eq 150,
+    Sprintf("glue budget spent: no further glued step (%o s charged, precision %o)", lost, prec));
+// A glued series has a time at the target only; at lower precisions it costs at most that,
+// so a genus mixing glued and doubled representatives must not price them at Infinity.
+A := AssociativeArray(); A[16] := 0.5; A[32] := 1.0;
+G := AssociativeArray(); G[150] := 0.25;
+agg := AggregateThetaElapsed([A, G]);
+AssertTrue(~results, Keys(agg) eq {16, 32, 150} and agg[16] eq 0.5 and agg[32] eq 1.0
+    and agg[150] cmpeq Infinity(), "theta costs of a genus mixing glued and doubled series");
+
 // A glued step that does not finish must not cost the first doubling step:
 // 16.16.16.101.1ce.26, scrambled, has ThetaSeries to 15 in about 1.3 s and over 60000 glue
 // classes (blocks of rank 3 or 4).  Forced glued (GlueCostScale 0) at budget 4, a glued
@@ -145,9 +167,9 @@ L := LatticeWithGram(Matrix(Z, 16, 16, [
     -112,-2,-1,88,-4,44,-4,-264,-4,-84,960,-17,-6,-11,10,16,
     -178,-2,-1,142,-8,88,-8,-496,-8,-133,1579,-30,-12,-20,16,30]));
 th, prec, el := ThetaSeriesIncremental(L, 150, 4 : GlueCostScale := 0);
-ok, mp := at_least_main(L, 150, 4, prec);
+ok, mp, close := at_least_main(L, 150, 4, prec);
 AssertTrue(~results, ok, Sprintf("glued step beside the first doubling step: precision %o, at least main's %o", prec, mp));
-AssertTrue(~results, 16 in Keys(el) or mp eq 0,
+AssertTrue(~results, 16 in Keys(el) or mp eq 0 or close,
     "glued step beside the first doubling step: ThetaSeries to 16 ran where main's did");
 
 // Nor a later one: KAPPA14.1 in a basis whose glue group has over 4 million classes (blocks of

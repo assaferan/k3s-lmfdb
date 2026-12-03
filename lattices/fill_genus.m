@@ -22,12 +22,13 @@ intrinsic StringToReal(s::MonStgElt) -> RngIntElt
     return #t eq 1 select RealField()!n else RealField()!n + s*RealField()!StringToInteger(t[2])/10^#t[2];
 end intrinsic;
 
-intrinsic ThetaSeriesIncremental(L::Lat, target_prec::RngIntElt, timeout::RngIntElt : GlueCostScale := 1) -> SeqEnum, RngIntElt, Assoc
-{Compute the theta series coefficients of L, doubling the precision with ThetaSeries until either target_prec is reached or the time budget timeout (in seconds) is exhausted; each doubling step gets the rest of the budget (rounded up, plus TimeoutCall's 1 s buffer), charged with the time the earlier doubling steps took. When ThetaSeriesCosts (with GlueCostScale) predicts that ThetaSeriesGlued beats ThetaSeries, it is tried once, straight to target_prec, before the first doubling step predicted to cost more than it, with the time that step gets. Its time is not charged: if it does not finish, the doubling steps go on with the same time as if it had not been tried, so a series can take up to that much longer than the budget. Returns the coefficient sequence obtained, the precision actually reached, and an associative array mapping each precision computed to the time (in seconds) it took to compute the theta series to that precision.}
+intrinsic ThetaSeriesIncremental(L::Lat, target_prec::RngIntElt, timeout::RngIntElt : GlueCostScale := 1, GlueBudget := -1) -> SeqEnum, RngIntElt, Assoc, FldReElt
+{Compute the theta series coefficients of L, doubling the precision with ThetaSeries until either target_prec is reached or the time budget timeout (in seconds) is exhausted; each doubling step gets the rest of the budget (rounded up, plus TimeoutCall's 1 s buffer), charged with the time the earlier doubling steps took. When ThetaSeriesCosts (with GlueCostScale) predicts that ThetaSeriesGlued beats ThetaSeries, it is tried once, straight to target_prec, before the first doubling step predicted to cost more than it, with the time that step gets, but at most GlueBudget seconds (rounded down; not tried below 1 s; no limit when GlueBudget is negative). Its time is not charged to timeout: if it does not finish, the doubling steps go on with the same time as if it had not been tried. Returns the coefficient sequence obtained, the precision actually reached, an associative array mapping each precision computed to the time (in seconds) it took to compute the theta series to that precision, and the seconds spent on a glued step that did not finish (to be charged to GlueBudget).}
     best_theta := [];
     best_prec := 0;
     theta_elapsed := AssociativeArray();
     remaining := timeout;
+    glue_lost := 0.0;
     prec := Maximum(16, Minimum(L) + 4);
     // The glued series costs nearly the same at precision 16 as at 150 (mostly the sum
     // over the glue group), so doubling steps would each pay it again: go straight to
@@ -47,21 +48,25 @@ intrinsic ThetaSeriesIncremental(L::Lat, target_prec::RngIntElt, timeout::RngInt
         // predicted to beat, so the steps before it cost less than it each.
         if glue and glued lt step_cost(current_prec) then
             glue := false;
-            if glued le allowance + 1 then
+            glue_allowance := GlueBudget lt 0 select allowance else Min(allowance, Floor(GlueBudget));
+            if glue_allowance lt 1 then
+                vprintf FillGenus, 1 : "Glue budget spent; doubling only\n";
+            elif glued le glue_allowance + 1 then
                 t0 := Realtime();
-                success, theta := TimeoutCall(allowance, ThetaSeriesGlued, <L, target_prec - 1>, 1 :
+                success, theta := TimeoutCall(glue_allowance, ThetaSeriesGlued, <L, target_prec - 1>, 1 :
                     Parameters := [<"BlockRank", ThetaGlueBlockRank(L)>]);
                 e := Realtime(t0);
                 if success then
                     vprintf FillGenus, 1 : "Glued theta series to precision %o in %o s\n", target_prec, e;
                     theta_elapsed[target_prec] := e;
-                    return Eltseq(theta[1]), target_prec, theta_elapsed;
+                    return Eltseq(theta[1]), target_prec, theta_elapsed, glue_lost;
                 end if;
+                glue_lost := e;
                 vprintf FillGenus, 1 : "Glued theta series timed out after %o s; doubling from precision %o with %o s, as without it\n",
                     e, current_prec, remaining;
             else
                 vprintf FillGenus, 1 : "Glued theta series (%o s predicted) does not fit in %o s; doubling only\n",
-                    glued, allowance + 1;
+                    glued, glue_allowance + 1;
             end if;
         end if;
         // Time the call here: the elapsed TimeoutCall returns does not measure the
@@ -84,7 +89,26 @@ intrinsic ThetaSeriesIncremental(L::Lat, target_prec::RngIntElt, timeout::RngInt
         remaining -:= e;   // the measured time: Ceiling charged >= 1 s per step
         prec *:= 2;
     end while;
-    return best_theta, best_prec, theta_elapsed;
+    return best_theta, best_prec, theta_elapsed, glue_lost;
+end intrinsic;
+
+intrinsic AggregateThetaElapsed(reps::SeqEnum) -> Assoc
+{Given, for each genus representative, the associative array of theta series times by precision that ThetaSeriesIncremental returns, the cost of the genus at each of those precisions: the maximum over the representatives of the least time each took for a precision at least that one (theta to q gives theta to every lower precision), or Infinity() if one has none.}
+    // A glued series has a time at the target only.  Counting only the precisions each
+    // representative computed made every lower precision Infinity for a genus mixing glued
+    // and doubled representatives, so SetHashes could never pick a theta hash there.
+    // Maximum for worst case Hash computation; change to sum if we care about the average.
+    agg := AssociativeArray();
+    for p in {q : q in Keys(a), a in reps} do
+        worst := 0.0;
+        for a in reps do
+            above := [q : q in Keys(a) | q ge p];
+            if #above eq 0 then worst := Infinity(); break; end if;
+            worst := Maximum(worst, Minimum([a[q] : q in above]));
+        end for;
+        agg[p] := worst;
+    end for;
+    return agg;
 end intrinsic;
 
 // Theta coefficient i of a stored series.  The stored sequence comes from Eltseq,
@@ -311,7 +335,9 @@ enumeration for definite genera of rank >= 3 (see GenusReps in genus_reps.m).}
         // PER-OPERATION timeout, NOT a per-lattice aggregate: to_per_rep is passed
         // independently to CanonicalForm, AutomorphismGroupFaster, the primal theta series
         // and the dual theta series below, so a single lattice can spend up to ~4*to_per_rep
-        // (plus the unbounded Minimum/kissing work between them).  The aggregate wall-clock
+        // (each theta series up to to_per_rep + 2 s), plus the unbounded Minimum/kissing work
+        // between them, plus any glued theta step that times out (up to to_per_rep + 1 s
+        // each, at most glue_budget below plus 1 s per genus in all).  The aggregate wall-clock
         // guard is the per-GENUS timelimit checked at the top of this loop, not this value.
         // perlattice gives every operation the same budget regardless of class number; the
         // old timeout/#reps split a fixed budget across the representatives, which starved
@@ -325,7 +351,15 @@ enumeration for definite genera of rank >= 3 (see GenusReps in genus_reps.m).}
     // DECISION: aggregate by max time per precision (the slowest representative
     // bounds the cost of hashing the whole genus to that precision).  This may
     // change in future -- e.g. to the mean or to per-representative timings.
-    theta_elapsed := AssociativeArray();
+    // (AggregateThetaElapsed, after the loop.)
+    rep_theta_elapsed_all := [];
+
+    // A glued theta step that times out is not charged to its series' budget (so that every
+    // doubling step gets the time it gets with gluing off), which lets it add up to
+    // to_per_rep + 1 s to a series.  Those steps share this budget per genus, a tenth of
+    // timelimit (of timeout without one); once it is spent no more glued steps are tried.
+    // The last one can overrun what was left by TimeoutCall's 1 s buffer.
+    glue_budget := (timelimit gt 0 select timelimit else timeout) / 10;
 
     // timelimit: a per-genus wall-clock backstop.  If the per-lattice work overruns it
     // (a genus under sizelimit whose individual lattices are still pathologically slow),
@@ -444,16 +478,10 @@ enumeration for definite genera of rank >= 3 (see GenusReps in genus_reps.m).}
             m := Minimum(L);
             lat["minimum"] := m;
             target_prec := Max(150, m+4);
-            theta, theta_prec, rep_theta_elapsed := ThetaSeriesIncremental(L, target_prec, to_per_rep);
-            for p in Keys(rep_theta_elapsed) do
-                theta_elapsed[p] := IsDefined(theta_elapsed, p)
-                    // Maximum for worst case Hash computation.
-                    // Change to sum if we care about the average case
-                    select Maximum(theta_elapsed[p], rep_theta_elapsed[p]) else rep_theta_elapsed[p];
-            end for;
-            for p in Keys(theta_elapsed) do
-                if not IsDefined(rep_theta_elapsed, p) then theta_elapsed[p] := Infinity(); end if;
-            end for;
+            theta, theta_prec, rep_theta_elapsed, lost := ThetaSeriesIncremental(L, target_prec, to_per_rep :
+                GlueBudget := Max(0, glue_budget));
+            glue_budget -:= lost;
+            Append(~rep_theta_elapsed_all, rep_theta_elapsed);
             lat["is_universal"] := "\\N";
             lat["is_even_universal"] := "\\N";
             if theta_prec gt 0 then
@@ -479,7 +507,9 @@ enumeration for definite genera of rank >= 3 (see GenusReps in genus_reps.m).}
             // Dual theta series (used as a tie-breaker in cmp_lat below, and stored
             // alongside the primal theta series).
             D := Dual(L);
-            dual_theta, dual_theta_prec := ThetaSeriesIncremental(D, Max(150, Minimum(D) + 4), to_per_rep);
+            dual_theta, dual_theta_prec, _, lost := ThetaSeriesIncremental(D, Max(150, Minimum(D) + 4), to_per_rep :
+                GlueBudget := Max(0, glue_budget));
+            glue_budget -:= lost;
             if dual_theta_prec gt 0 then
                 lat["dual_theta_series"] := dual_theta;
                 lat["dual_theta_prec"] := dual_theta_prec;
@@ -506,6 +536,8 @@ enumeration for definite genera of rank >= 3 (see GenusReps in genus_reps.m).}
     // record is consistent (class_number set, genus-level data only) rather than
     // claiming a class number it did not store.
     if genus_timed_out then lats := []; end if;
+
+    theta_elapsed := AggregateThetaElapsed(rep_theta_elapsed_all);
 
     vprintf FillGenus, 1 : "Done!\n";
 
