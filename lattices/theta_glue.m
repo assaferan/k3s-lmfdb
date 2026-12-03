@@ -35,7 +35,10 @@ end function;
 function glue_blocks(L, BlockRank)
     Z := Integers();
     n := Rank(L);
-    G := ChangeRing(GramMatrix(LLL(L)), Z);
+    // Reduce the Gram matrix alone, not L: LLL(L) reuses whatever basis earlier calls
+    // on L (Minimum, Determinant, ThetaSeries) left behind, seed-dependently, and the
+    // glue group of KAPPA14.1 at block rank 4 ranged over 9216 to 8609280 classes.
+    G := ChangeRing(LLLGram(ChangeRing(GramMatrix(L), Z)), Z);
     // Balanced block ranks r_1, ..., r_m <= BlockRank (at least two blocks).
     // Block t is the orthogonal complement of e_1..e_{s_(t-1)} inside the span
     // of e_1..e_{s_t}, s_t = r_1 + ... + r_t, so the blocks are mutually
