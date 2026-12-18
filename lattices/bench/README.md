@@ -1,0 +1,61 @@
+# Genus representative benchmark
+
+`bench_genus_reps.py` measures the practical side of "Efficient enumeration of
+quadratic lattices" (Assaf, Chen, Garg, Wang; arXiv:2601.18990). It produces
+one lattice in each genus of a given rank, signature and determinant with each
+of the methods the paper analyses:
+
+| method | what runs | code |
+|---|---|---|
+| `sage` | Sage's `representative()`: Brandhorst's implementation of Kirschmer's method, with Sage's maximal overlattice | Sage |
+| `hanke` | the same, with the maximal overlattice replaced by Hanke's Algorithm 4.6. This is what the pipeline's listing stage runs | [`hanke_full.py`](../hanke_full.py) |
+| `dh` | Dubey–Holenstein | [`lasVegas.py`](../lasVegas.py) |
+| `maxover` | maximal overlattice on its own, Sage's against Hanke's, on the same input lattices | both |
+
+Every output is checked outside the timed region: `Genus(rep)` must equal the
+input symbol, and for `maxover` the two maximal overlattices must lie in the same
+genus. A wrong answer is reported as a failure, never as a time.
+
+## Reproducing
+
+From `lattices/`, with Sage 10.x:
+
+```sh
+sage -python bench/bench_genus_reps.py run --ranks 4:10 --dets 1:64 --nminus 0,1 \
+    --timeout 300 -j 10 --out bench/results/r4-10_d1-64
+sage -python bench/bench_genus_reps.py summarize bench/results/r4-10_d1-64
+```
+
+`run` writes one CSV per (method, signature, determinant) cell under
+`<out>/raw/`, with one row per genus. Each row holds the time, the status
+(`ok`, `timeout`, `error` or `wrong`), and the largest entry of the output Gram
+matrix. A rerun skips cells that are already complete, so an interrupted run
+resumes. `<out>/run.json` records the arguments, the Sage version, the git
+commit and the machine.
+
+`summarize` writes:
+
+- `summary.md`: per rank and signature, the number of genera, failures, and
+  total, median and maximum time per method. It also gives paired speedups, the
+  geometric mean over genera where both methods succeeded, and lists every error
+  and wrong answer.
+- `summary.tex`: the timing table as a `booktabs` tabular for the paper.
+- `scaling.md`: the slope of log(cumulative time for all det ≤ D) against log D.
+  It can be read beside the bound in Theorem 1.2, but that theorem gives an upper
+  bound, not a prediction.
+
+## Things that affect the numbers
+
+- Each method runs in its own process, because `hanke` monkey-patches a Sage
+  class and Sage caches a representative on its genus symbol. Each process
+  warms up on a genus outside the grid first, so one-time costs (imports,
+  loading PARI's `qfsolve.gp`) are not charged to the first genus.
+- `-j` runs cells in parallel. Values near the core count slow every cell down,
+  so use the same `-j` for runs you compare, and say which `-j` you used when
+  you report timings.
+- `dh` falls back to Sage's `representative()` below rank 4, so its rank ≤ 3
+  rows do not measure Dubey–Holenstein.
+- `dh` LLL-reduces its output and `sage`/`hanke` do not. The summary's
+  "median max entry" column shows the difference in output size.
+- `lasVegas.py` on `main` does not include the last Dubey–Holenstein commit,
+  which is still only on `BennyFork` (`0a4a6c6`).

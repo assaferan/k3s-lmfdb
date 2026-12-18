@@ -5,6 +5,25 @@ This folder generates the data behind the LMFDB's integral-lattice section: the
 column-by-column schemas and the label format), and — via the Oscar stage under
 [`oscar/`](oscar) — the `lat_inclusions` table of embeddings between lattices.
 
+## Quick start
+
+To compute one lattice in every genus of a given rank, signature and
+determinant you need only SageMath 10.x (no Magma, no submodules):
+
+```sh
+cd lattices
+sage -python representatives.py --rank 4 --det 12             # even, positive definite
+sage -python representatives.py --rank 5 --nminus 1 --det 16 --odd
+sage -python representatives.py --rank 8 --det 1 --method dh   # Dubey-Holenstein
+```
+
+It prints each genus's LMFDB label followed by a Gram matrix, and checks that
+the matrix lies in that genus. `--method` picks the algorithm. The default,
+`hanke`, is the algorithm of arXiv:2601.18990 and what the pipeline's listing
+stage runs. The alternatives are `sage` (Sage's own `representative()`) and
+`dh` (Dubey–Holenstein, [`lasVegas.py`](lasVegas.py)). The timing comparison of
+the three is in [`bench/`](bench).
+
 ## Pipeline overview
 
 The driver is [`run_all.py`](run_all.py), which runs under `sage -python` and
