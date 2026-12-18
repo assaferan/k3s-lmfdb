@@ -26,21 +26,36 @@ every method's cost grows with the rank.
 choose_method() is set from the timings in lattices/bench/ (see its docstring).
 """
 import os
+import contextlib
 import sys
+import warnings
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 METHODS = ("auto", "hanke", "sage", "dh")
 
-_hanke_installed = False
 
 
-def _install_hanke():
-    global _hanke_installed
-    if not _hanke_installed:
-        from hanke_full import install_fast_maximal_overlattice
-        install_fast_maximal_overlattice()
-        _hanke_installed = True
+class GenusCheckError(RuntimeError):
+    """The split produced a matrix outside the input genus (raised only with strict=True)."""
+
+
+@contextlib.contextmanager
+def _hanke_overlattice():
+    """Use Hanke's maximal overlattice inside the block only.
+
+    install_fast_maximal_overlattice monkey-patches a Sage class for the whole process,
+    and genus.py is imported by code that wants Sage's own method, so the previous method
+    is put back afterwards. If a caller had already installed the patch, the previous
+    method is the patched one, and it stays installed."""
+    import sage.modules.free_quadratic_module_integer_symmetric as fqm
+    from hanke_full import install_fast_maximal_overlattice
+    cls = fqm.FreeQuadraticModule_integer_symmetric
+    previous = install_fast_maximal_overlattice()
+    try:
+        yield
+    finally:
+        cls.maximal_overlattice = previous
 
 
 def _constituent0(G, p):
@@ -190,19 +205,33 @@ def _run(method, G):
         import lasVegas
         return lasVegas.dubeyHolensteinLatticeRepresentative(G)
     if method == "hanke":
-        _install_hanke()
-    # "sage" relies on representative() not having been patched in this process;
-    # do not mix "sage" with "hanke" in one process if you are timing them.
+        with _hanke_overlattice():
+            return G.representative()
+    # "sage" is Sage's own method unless the caller installed the patch themselves.
     return G.representative()
 
 
-def representative(G, method="auto"):
-    """A Gram matrix over ZZ of a lattice in the genus G (a Sage GenusSymbol_global_ring)."""
+def representative(G, method="auto", strict=False):
+    """A Gram matrix over ZZ of a lattice in the genus G (a Sage GenusSymbol_global_ring).
+
+    With method "auto" the matrix assembled from the split is checked to lie in G, as
+    Sage's representative() checks its own output. If the check fails, a warning is
+    issued and the representative is recomputed without the split; with strict=True,
+    GenusCheckError is raised instead (the tests use this, so a fallback cannot hide a
+    bug)."""
     from sage.all import ZZ
+    from sage.quadratic_forms.genera.genus import Genus
     if method not in METHODS:
         raise ValueError(f"method must be one of {METHODS}")
     # dh returns a matrix over QQ with integral entries; callers want ZZ.
-    return _representative(G, method).change_ring(ZZ)
+    M = _representative(G, method).change_ring(ZZ)
+    if method == "auto" and Genus(M) != G:
+        msg = f"split representative is not in the genus {G}"
+        if strict:
+            raise GenusCheckError(msg)
+        warnings.warn(msg + "; recomputing without the split")
+        M = _run("hanke", G).change_ring(ZZ)
+    return M
 
 
 def _representative(G, method):
