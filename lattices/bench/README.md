@@ -10,6 +10,8 @@ of the methods the paper analyses:
 | `sage` | Sage's `representative()`: Brandhorst's implementation of Kirschmer's method, with Sage's maximal overlattice | Sage |
 | `hanke` | the same, with the maximal overlattice replaced by Hanke's Algorithm 4.6. This is what the pipeline's listing stage runs | [`hanke_full.py`](../hanke_full.py) |
 | `dh` | Dubey–Holenstein | [`lasVegas.py`](../lasVegas.py) |
+| `hanke_split` | split off `<1>^a + <-1>^b` only (Benny Wang's reduction), then `hanke` on the rest | [`genus_representative.py`](../genus_representative.py) |
+| `auto` | Split-Representative: split off the largest unimodular `I_{a,b}` or `U^j + E8^i`, then `hanke` on the rest. This is what `genus_representative.representative()` runs by default | [`genus_representative.py`](../genus_representative.py) |
 | `maxover` | maximal overlattice on its own, Sage's against Hanke's, on the same input lattices | both |
 
 Every output is checked outside the timed region: `Genus(rep)` must equal the
@@ -43,6 +45,21 @@ commit and the machine.
 - `scaling.md`: the slope of log(cumulative time for all det ≤ D) against log D.
   It can be read beside the bound in Theorem 1.2, but that theorem gives an upper
   bound, not a prediction.
+
+## Figures
+
+```sh
+sage -python bench/plot_genus_reps.py bench/results/auto_r4-10_d1-64 \
+    bench/results/auto_r{12,14,16,18,20,24,28}-sampled_d1-64 \
+    --out bench/results/figures --det-ranks 10,28
+```
+
+reads `raw/` or `raw.tar.xz` from each directory and writes `rank.pdf`
+(geometric mean time per genus against rank, even and odd genera), one
+`det_rank<n>.pdf` per `--det-ranks` (cumulative time against D) and `table.tex`
+(total time per rank and method). The figures in `results/figures` come from
+the `auto_*` run (Sage 10.10; ranks 12-28 sample 4 genera per determinant and
+signature, `--sample 4 --timeout 600`).
 
 ## Things that affect the numbers
 

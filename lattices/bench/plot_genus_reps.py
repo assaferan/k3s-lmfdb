@@ -35,7 +35,7 @@ SERIES = [  # (method, label, colour, marker)
     ("sage", "Sage", "#257de0", "o"),
     ("hanke", "Hanke", "#f47230", "s"),
     ("dh", "Dubey–Holenstein", "#00b894", "^"),
-    ("hanke_split", "Split + Hanke", "#f2a600", "D"),
+    ("auto", "Split-Representative", "#f2a600", "D"),
 ]
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 
@@ -149,7 +149,7 @@ def main():
         ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1, 2, 5)))
         ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
         ax.yaxis.set_minor_formatter(FuncFormatter(lambda v, _: ""))
-        ax.set_xticks([r for r in ranks if r % 2 == 0])
+        ax.set_xticks([r for r in ranks if r % 4 == 0])
         ax.set_xlabel("rank $n$")
         n_gen = len(sub)
         ax.set_title(f"{'even' if ev else 'odd'} genera ({n_gen})", loc="left")
