@@ -48,7 +48,7 @@ def read_rows(dirs):
         elif os.path.exists(raw + ".tar.xz"):
             with tarfile.open(raw + ".tar.xz") as tf:
                 for m in tf.getmembers():
-                    if m.name.endswith(".csv"):
+                    if m.name.endswith(".csv") and not os.path.basename(m.name).startswith("._"):
                         yield from csv.DictReader(io.TextIOWrapper(tf.extractfile(m)))
 
 
