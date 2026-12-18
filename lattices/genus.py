@@ -17,6 +17,7 @@ from sage.quadratic_forms.genera.genus import GenusSymbol_global_ring # type: ig
 from sage.rings.integer_ring import ZZ # type: ignore
 from sage.rings.real_mpfr import RR # type: ignore
 from hanke_full import install_fast_maximal_overlattice # type: ignore
+from genus_representative import representative as genus_representative # type: ignore
 
 def get_product(set_list):
     '''
@@ -620,8 +621,10 @@ def create_genus_entry(genus_symbol):
         table_row['mass'] = [mass.numerator(), mass.denominator()]
     else:
         table_row['mass'] = None
-    # We store a representative for use by the magma code
-    rep = genus_symbol.representative()
+    # We store a representative for use by the magma code. Any lattice in the genus
+    # will do; representative() splits off the unimodular part the symbol allows and
+    # then picks the fastest method for what is left (genus_representative.py).
+    rep = genus_representative(genus_symbol)
     table_row['rep'] = rep.list() # Timing: this was slow
     table_row['scale'] = gcd(table_row['rep'])
     dual = rep**(-1)

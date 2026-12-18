@@ -11,11 +11,13 @@ Examples (from lattices/):
   sage -python representatives.py --rank 5 --nminus 1 --det 16 --odd
   sage -python representatives.py --rank 8 --det 1 --method dh
 
---method hanke (default) is the algorithm of the paper: Sage's representative()
-(Brandhorst, following Kirschmer) with the maximal overlattice computed by Hanke's
-algorithm (hanke_full.py). 'sage' is Sage's own representative(), and 'dh' is
-Dubey-Holenstein (lasVegas.py). Every output is checked: the genus of the printed
-Gram matrix must equal the requested genus symbol.
+--method auto (default) is the algorithm of the paper: split off the unimodular
+diagonal part the genus symbol allows, then run the method chosen for the genus
+that is left (genus_representative.py). 'hanke' is Sage's representative()
+(Brandhorst, following Kirschmer) with the maximal overlattice computed by
+Hanke's algorithm (hanke_full.py), 'sage' is Sage's own representative(), and
+'dh' is Dubey-Holenstein (lasVegas.py). Every output is checked: the genus of
+the printed Gram matrix must equal the requested genus symbol.
 """
 import argparse
 import os
@@ -31,20 +33,14 @@ def main():
     ap.add_argument("--nminus", type=int, default=0, help="number of negative eigenvalues (default 0)")
     ap.add_argument("--det", type=int, required=True, help="absolute value of the determinant")
     ap.add_argument("--odd", action="store_true", help="include odd lattices (default: even only)")
-    ap.add_argument("--method", choices=("hanke", "sage", "dh"), default="hanke")
+    ap.add_argument("--method", choices=("auto", "hanke", "sage", "dh"), default="auto")
     args = ap.parse_args()
 
     from sage.quadratic_forms.genera.genus import Genus
     import genus as g
+    from genus_representative import representative
 
-    if args.method == "hanke":
-        from hanke_full import install_fast_maximal_overlattice
-        install_fast_maximal_overlattice()
-    if args.method == "dh":
-        import lasVegas
-        rep = lasVegas.dubeyHolensteinLatticeRepresentative
-    else:
-        rep = lambda s: s.representative()
+    rep = lambda s: representative(s, method=args.method)
 
     n_plus = args.rank - args.nminus
     det = args.det if args.nminus % 2 == 0 else -args.det
