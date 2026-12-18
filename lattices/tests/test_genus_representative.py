@@ -4,11 +4,10 @@ Run: sage -python tests/test_genus_representative.py   (from lattices/)
 
 For every genus of rank 3-8, signature (n,0) or (n-1,1), |det| <= 24, even or
 odd, each method must return a Gram matrix whose genus is the given symbol.
-"auto" is tested separately for each case of the split: nothing splits off, a
-proper split, and a content c > 1 (the scaled grid below; c = 3 * I_3 used to
-fail, see lasVegas.reduceGenus). The split never takes the whole rank
-(removeTrivialTerms leaves at least rank 1, even for I_n), so the H-is-None
-branch of genus_representative is not reached here.
+"auto" is tested in each case of the split: nothing splits off, an odd W =
+I_{a,b}, an even W = U^j + E8^i, all of G is W (unimodular genera), and a
+content c > 1 (the scaled grid below; c = 3 * I_3 used to fail, see
+lasVegas.reduceGenus). Rank goes up to 18 at det 1-4 so that E8 and U both occur.
 """
 import os
 import sys
@@ -29,15 +28,21 @@ def check(s, method):
 
 
 def run():
-    cases = {"no split": 0, "split": 0, "content > 1": 0, "all split": 0}
+    cases = {"no split": 0, "odd W": 0, "even W": 0, "all split": 0, "content > 1": 0}
     n = 0
-    for rank in range(3, 9):
+    grid = [(rank, d) for rank in range(3, 9) for d in range(1, 25)]
+    grid += [(rank, d) for rank in range(9, 19) for d in range(1, 5)]
+    for rank, d in grid:
         for n_minus in (0, 1):
-            for d in range(1, 25):
+            if True:
                 det = d if n_minus % 2 == 0 else -d
                 for s in g.all_genus_symbols(rank - n_minus, n_minus, det, only_even=False):
-                    c, k, H = split_unimodular(s)
-                    cases["all split" if H is None else "no split" if k == 0 else "split"] += 1
+                    c, W, H = split_unimodular(s)
+                    if W is None:
+                        cases["no split"] += 1
+                    else:
+                        cases["odd W" if any(W[i, i] % 2 for i in range(W.nrows())) else "even W"] += 1
+                        cases["all split"] += H is None
                     cases["content > 1"] += c > 1
                     for method in ("auto", "hanke", "dh"):
                         check(s, method)
@@ -52,7 +57,7 @@ def run():
                     cases["content > 1"] += 1
                     check(t, "auto")
                     n += 1
-    for k in ("no split", "split", "content > 1"):
+    for k in cases:
         assert cases[k] > 0, f"no case with {k}"
     print(f"PASS: {n} genera, {cases}")
 
