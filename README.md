@@ -42,7 +42,8 @@ licenses: [FiniteGroups](https://github.com/roed314/FiniteGroups) (GPLv2+),
 
 Parts of the code in this repository were written or modified with the help of
 an AI coding agent (Claude Code, by Anthropic), directed and reviewed by the
-human contributors. This includes the bug fixes to `lattices/hanke_full.py` and
+human contributors. Only Eran Assaf used it; the contributions of Victor
+Chen, Rohan Garg and Benny Wang were written without AI tools. Its work includes the bug fixes to `lattices/hanke_full.py` and
 its integration into the listing stage (July–September 2026), the continuous
 integration setup, `lattices/representatives.py`, and the benchmark in
 `lattices/bench/`. The git history records each change, and
