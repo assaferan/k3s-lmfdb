@@ -419,8 +419,14 @@ def reduceGenus(globalGenus):
     relevantPrimes = ZZ(2*det).prime_divisors()
 
     GenusGCD = getGCD(globalGenus)
+    # Keep only the primes that still divide 2*det after dividing by the content:
+    # at a prime dividing the content but not the reduced determinant, the reduced
+    # local symbol is trivial, and Sage compares genera by their lists of local
+    # symbols, so a stray trivial symbol makes a correct genus compare unequal (and
+    # representative() fails its own Genus(L) == self check), e.g. for 3*I_3.
+    reducedDet = det / GenusGCD**globalGenus.dimension()
     newLocalSymbols = [Genus_Symbol_p_adic_ring(p, divideByGCD(globalGenus.local_symbol(p), p, GenusGCD)) \
-                       for p in relevantPrimes]
+                       for p in relevantPrimes if p == 2 or ZZ(reducedDet) % p == 0]
 
     return (GenusSymbol_global_ring(signaturePair, newLocalSymbols), GenusGCD) #TODO: add representative too if we know the representative of the old one
 
