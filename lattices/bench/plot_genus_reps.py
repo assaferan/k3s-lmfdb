@@ -142,7 +142,11 @@ def main():
                     markeredgecolor="white", markeredgewidth=0.8)
             lines.append((name, ranks, ys))
         ax.set_yscale("log")
-        ax.set_xticks(ranks)
+        from matplotlib.ticker import LogLocator, FuncFormatter
+        ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1, 2, 5)))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.yaxis.set_minor_formatter(FuncFormatter(lambda v, _: ""))
+        ax.set_xticks([r for r in ranks if r % 2 == 0])
         ax.set_xlabel("rank $n$")
         n_gen = len(sub)
         ax.set_title(f"{'even' if ev else 'odd'} genera ({n_gen})", loc="left")
