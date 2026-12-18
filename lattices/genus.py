@@ -416,14 +416,23 @@ def genus_symbol_from_label(label):
     '''
     split_label = label.split(".")
     rk = ZZ(split_label[0])
-    sig = ZZ(split_label[1])
-    n_plus = (rk + sig) // 2
-    n_minus = (rk - sig) // 2
+    # The second field is n_plus (create_genus_label), not the signature n_plus - n_minus.
+    n_plus = ZZ(split_label[1])
+    n_minus = rk - n_plus
     det = ZZ(split_label[2])
     primes = (2*det).prime_divisors()
     symbols = []
-    for i,p in enumerate(primes):
-        rank_dec = [decode_rank(c) for c in split_label[3+i]]
+    # create_genus_label writes Jordan ranks only for the primes p with p^2 | det. For the
+    # others they are determined: rk at scale 1 if p does not divide det (p = 2 only), and
+    # rk - 1, 1 at scales 1, p if p || det.
+    field = 3
+    for p in primes:
+        v = det.valuation(p)
+        if v > 1:
+            rank_dec = [decode_rank(c) for c in split_label[field]]
+            field += 1
+        else:
+            rank_dec = [1] if v == 1 else []
         rank_dec = [rk - sum(rank_dec)] + rank_dec
         symbols_p = [[i, rank_dec[i], 1] for i in range(len(rank_dec)) if rank_dec[i] > 0]
         symbols.append(symbols_p)
@@ -432,7 +441,8 @@ def genus_symbol_from_label(label):
     symbols[0] = [s + [0,0] for s in symbols[0]]
     num_blocks_2 = len(symbols[0])
     
-    local_data = ZZ(split_label[3 + len(primes)], base=16)
+    assert field == len(split_label) - 1, "unexpected number of fields in %s" % label
+    local_data = ZZ(split_label[field], base=16)
 
     compart_bits = (local_data % (1 << num_blocks_2)).digits(2, padto=num_blocks_2)
 
