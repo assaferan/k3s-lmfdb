@@ -49,8 +49,8 @@ commit and the machine.
 ## Figures
 
 ```sh
-sage -python bench/plot_genus_reps.py bench/results/auto_r4-10_d1-64 \
-    bench/results/auto_r{12,14,16,18,20,24,28}-sampled_d1-64 \
+sage -python bench/plot_genus_reps.py bench/results/checked_r4-10_d1-64 \
+    bench/results/checked_r{12,14,16,18,20,24,28}-sampled_d1-64 \
     --out bench/results/figures --det-ranks 10,28
 ```
 
@@ -58,8 +58,11 @@ reads `raw/` or `raw.tar.xz` from each directory and writes `rank.pdf`
 (geometric mean time per genus against rank, even and odd genera), one
 `det_rank<n>.pdf` per `--det-ranks` (cumulative time against D) and `table.tex`
 (total time per rank and method). The figures in `results/figures` come from
-the `auto_*` run (Sage 10.10; ranks 12-28 sample 4 genera per determinant and
-signature, `--sample 4 --timeout 600`).
+the `checked_*` run (Sage 10.10; ranks 12-28 sample 4 genera per determinant
+and signature, `--sample 4 --timeout 600`). Only `auto` was run at dac092c,
+where it checks its own output; the other methods' raw CSVs were copied from
+the run at 9f0cec2, since their code did not change. That run, including
+`auto` without the check, is in the history at 9fa8013.
 
 ## Things that affect the numbers
 
