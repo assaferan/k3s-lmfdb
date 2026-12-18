@@ -9,6 +9,10 @@ It compares the methods discussed in "Efficient enumeration of quadratic lattice
   hanke    The same representative(), with maximal_overlattice replaced by
            hanke_full.maximal_overlattice_2 (Hanke, arXiv:1208.2481, Alg. 4.6).
            This is what the pipeline's listing stage runs (genus.py).
+  hanke_split  'hanke' after splitting off the unimodular diagonal part <1,...,1> that the
+           genus symbol allows (lasVegas.reduceGenus + removeTrivialTerms, the same
+           preprocessing 'dh' does), computing a representative of the smaller genus,
+           and adding the identity block back.
   dh       Dubey-Holenstein (arXiv:1409.6913), lasVegas.dubeyHolensteinLatticeRepresentative.
            For rank <= 3 it falls back to Sage's representative(), so its rank <= 3
            numbers are not a measurement of Dubey-Holenstein.
@@ -49,7 +53,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 LATTICES = os.path.dirname(HERE)
 
-METHODS = ("sage", "hanke", "dh", "maxover")
+METHODS = ("sage", "hanke", "hanke_split", "dh", "maxover")
 FIELDS = ["method", "rank", "n_plus", "n_minus", "det", "only_even", "index", "label",
           "seconds", "status", "max_entry", "detail"]
 
@@ -99,6 +103,22 @@ def _sample(items, k):
     return [(int(i * gap), items[int(i * gap)]) for i in range(k)]
 
 
+def _split_rep(s):
+    """Representative of s via the unimodular split: s = <1>^k + s', with s' from
+    lasVegas.removeTrivialTerms after scaling by the content (lasVegas.reduceGenus).
+    The representative of s' is computed with whatever representative() is installed."""
+    import lasVegas
+    from sage.all import identity_matrix, block_diagonal_matrix, ZZ
+    rg, c = lasVegas.reduceGenus(s)
+    small = lasVegas.removeTrivialTerms(rg)
+    k = s.dimension() - small.dimension()
+    if small.dimension() == 0:
+        return c * identity_matrix(ZZ, k)
+    if k == 0:
+        return c * small.representative()
+    return c * block_diagonal_matrix(identity_matrix(ZZ, k), small.representative())
+
+
 def worker(args):
     sys.path.insert(0, LATTICES)
     os.chdir(LATTICES)  # lasVegas/genus import relative files
@@ -112,10 +132,10 @@ def worker(args):
     sdet = det if n_minus % 2 == 0 else -det
     only_even = args.only_even or method == "maxover"
 
-    if method == "hanke":
+    if method in ("hanke", "hanke_split"):
         from hanke_full import install_fast_maximal_overlattice
         install_fast_maximal_overlattice()
-    if method == "dh":
+    if method in ("dh", "hanke_split"):
         import lasVegas
     if method == "maxover":
         from hanke_full import maximal_overlattice_2
@@ -125,6 +145,8 @@ def worker(args):
     warm = g.all_genus_symbols(5, 1, -12)[0]  # even, so maxover can use it
     if method == "dh":
         lasVegas.dubeyHolensteinLatticeRepresentative(warm)
+    elif method == "hanke_split":
+        _split_rep(warm)
     else:
         Lw = IntegralLattice(warm.representative())
         if method == "maxover":
@@ -136,9 +158,11 @@ def worker(args):
     base = dict(rank=rank, n_plus=n_plus, n_minus=n_minus, det=det, only_even=int(only_even))
     for idx, s in _sample(syms, args.sample):
         label = _label(s)
-        if method in ("sage", "hanke", "dh"):
+        if method in ("sage", "hanke", "hanke_split", "dh"):
             if method == "dh":
                 fn = lambda: lasVegas.dubeyHolensteinLatticeRepresentative(s)
+            elif method == "hanke_split":
+                fn = lambda: _split_rep(s)
             else:
                 fn = s.representative
             M, sec, status, detail = _timed(fn, args.timeout)
@@ -194,7 +218,11 @@ def _range(spec):
 
 
 def _environment():
-    sage_version = subprocess.run(["sage", "--version"], capture_output=True, text=True).stdout.strip()
+    # The Sage the workers will import: the interpreter running this script, not
+    # whichever `sage` is first on PATH.
+    sage_version = "SageMath " + subprocess.run(
+        [sys.executable, "-c", "from sage.version import version; print(version)"],
+        capture_output=True, text=True).stdout.strip()
     commit = subprocess.run(["git", "-C", LATTICES, "rev-parse", "HEAD"],
                             capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "-C", LATTICES, "status", "--porcelain", "--", "."],
@@ -292,7 +320,7 @@ def summarize(args):
     if not rows:
         sys.exit("no results")
     sigs = sorted({(int(r["rank"]), int(r["n_minus"])) for r in rows})
-    methods = [m for m in ("sage", "hanke", "dh", "maxover_sage", "maxover_hanke")
+    methods = [m for m in ("sage", "hanke", "hanke_split", "dh", "maxover_sage", "maxover_hanke")
                if any(r["method"] == m for r in rows)]
     group = defaultdict(list)
     for r in rows:
@@ -338,7 +366,8 @@ def summarize(args):
     md += ["", "## Paired speedups", "",
            "Geometric mean of time(baseline) / time(method) over genera where both succeeded.", "",
            "| rank | sig | comparison | speedup | pairs |", "|---:|:---:|:---|---:|---:|"]
-    pairs = [("sage", "hanke"), ("sage", "dh"), ("hanke", "dh"), ("maxover_sage", "maxover_hanke")]
+    pairs = [("sage", "hanke"), ("sage", "dh"), ("hanke", "dh"), ("hanke", "hanke_split"),
+             ("dh", "hanke_split"), ("maxover_sage", "maxover_hanke")]
     for rank, n_minus in sigs + [(None, None)]:
         sub = rows if rank is None else [r for r in rows if int(r["rank"]) == rank
                                          and int(r["n_minus"]) == n_minus]
