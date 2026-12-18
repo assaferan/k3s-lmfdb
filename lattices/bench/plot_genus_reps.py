@@ -8,6 +8,9 @@ and writes
 
   rank.pdf     geometric mean time per genus against the rank, one line per
                method, even and odd genera in two panels (log scale);
+  table.tex    total time per rank and method (both signatures together), a
+               tabular for \\input; ranks with fewer genera than in the
+               full grid of their results directory are marked as sampled;
   det.pdf      cumulative time over all |det| <= D against D, at the ranks given
                by --det-ranks, even and odd genera in two panels (log-log).
 
@@ -185,7 +188,25 @@ def main():
         fig.tight_layout(w_pad=3, rect=(0, 0, 1, 0.9))
         fig.savefig(os.path.join(args.out, f"det_rank{rank}.pdf"))
         fig.savefig(os.path.join(args.out, f"det_rank{rank}.png"), dpi=200)
-    print(f"{len(data)} genera; figures in {args.out}")
+    # table.tex
+    sampled = {int(r["rank"]) for r in read_rows([d for d in args.dirs if "sampled" in d])}
+    rows = []
+    for rank in sorted({k[0] for k in data}):
+        sub = [v for k, v in data.items() if k[0] == rank]
+        rows.append((rank, len(sub), [sum(v[m] for v in sub) for m in methods]))
+    names = " & ".join(name for _, name, _, _ in SERIES)
+    lines = [r"\begin{tabular}{rr" + "r" * len(SERIES) + "}", r"\toprule",
+             r"$n$ & genera & " + names + r" \\", r"\midrule"]
+    for rank, n_gen, tot in rows:
+        mark = r"$^*$" if rank in sampled else ""
+        lines.append(f"{rank}{mark} & {n_gen} & " + " & ".join(f"{t:.1f}" for t in tot) + r" \\")
+    lines.append(r"\midrule")
+    tot = [sum(r[2][i] for r in rows) for i in range(len(SERIES))]
+    lines.append(f"total & {sum(r[1] for r in rows)} & " + " & ".join(f"{t:.1f}" for t in tot) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", ""]
+    with open(os.path.join(args.out, "table.tex"), "w") as fh:
+        fh.write("\n".join(lines))
+    print(f"{len(data)} genera; figures and table in {args.out}")
 
 
 if __name__ == "__main__":
