@@ -36,6 +36,14 @@ METHODS = ("auto", "hanke", "sage", "dh")
 
 
 
+def same_genus(A, B):
+    """A == B as genera, signatures included.
+
+    Sage's GenusSymbol_global_ring.__eq__ compares only the local symbols, so for
+    instance Genus(E8) == Genus(-E8) is True; the signature has to be compared too."""
+    return A == B and A.signature_pair() == B.signature_pair()
+
+
 class GenusCheckError(RuntimeError):
     """The split produced a matrix outside the input genus (raised only with strict=True)."""
 
@@ -155,7 +163,7 @@ def _complements(G, a, b, odd):
         # conditions of Conway-Sloane Ch. 15 (31) (checked above for p = 2; at odd p a
         # dimension-0 constituent needs sign +); the determinant conditions and the oddity
         # formula hold for H because they hold for G and for the unimodular W.
-        if W.direct_sum(H) == G:
+        if same_genus(W.direct_sum(H), G):
             out.append(H)
     return out
 
@@ -176,7 +184,7 @@ def split_unimodular(G):
     primes = ZZ(2 * reduced.determinant()).prime_divisors()
     dmax = min(_constituent0(reduced, p)[1] for p in primes)
     if dmax == n:  # G/c is unimodular: is it I_{a,b} or II_{a,b} itself?
-        if _unimodular_genus(n_plus, n_minus, odd) == reduced:
+        if same_genus(_unimodular_genus(n_plus, n_minus, odd), reduced):
             return c, unimodular_gram(n_plus, n_minus, odd), None
         dmax = n - 1
     for d in range(dmax, 0, -1):
@@ -218,14 +226,14 @@ def representative(G, method="auto", strict=False):
     Sage's representative() checks its own output. If the check fails, a warning is
     issued and the representative is recomputed without the split; with strict=True,
     GenusCheckError is raised instead (the tests use this, so a fallback cannot hide a
-    bug)."""
+    bug). strict has no effect for the other methods, which do not split."""
     from sage.all import ZZ
     from sage.quadratic_forms.genera.genus import Genus
     if method not in METHODS:
         raise ValueError(f"method must be one of {METHODS}")
     # dh returns a matrix over QQ with integral entries; callers want ZZ.
     M = _representative(G, method).change_ring(ZZ)
-    if method == "auto" and Genus(M) != G:
+    if method == "auto" and not same_genus(Genus(M), G):
         msg = f"split representative is not in the genus {G}"
         if strict:
             raise GenusCheckError(msg)

@@ -62,7 +62,13 @@ the `checked_*` run (Sage 10.10; ranks 12-28 sample 4 genera per determinant
 and signature, `--sample 4 --timeout 600`). Only `auto` was run at dac092c,
 where it checks its own output; the other methods' raw CSVs were copied from
 the run at 9f0cec2, since their code did not change. That run, including
-`auto` without the check, is in the history at 9fa8013.
+`auto` without the check, is in the history at 9fa8013. Its `run.json` says
+`"dirty": true` because the results directories were untracked in that
+worktree; no code differed from dac092c. Since Sage's genus `==` ignores the
+signature (`Genus(E8) == Genus(-E8)`), the check in these runs did not compare
+signatures. Every output of `sage`, `hanke`, `dh` and `auto` (37120 in all) was
+later recomputed and its signature checked: all were correct. The check now
+compares signatures too.
 
 ## Things that affect the numbers
 

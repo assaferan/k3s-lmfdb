@@ -19,7 +19,7 @@ from sage.quadratic_forms.genera.genus import Genus
 
 import genus as g
 import genus_representative as gr
-from genus_representative import representative, split_unimodular
+from genus_representative import representative, split_unimodular, same_genus
 import sage.modules.free_quadratic_module_integer_symmetric as fqm
 
 SAGE_MAXIMAL_OVERLATTICE = fqm.FreeQuadraticModule_integer_symmetric.maximal_overlattice
@@ -30,7 +30,7 @@ def check(s, method):
     # Hanke's patch must not outlive the call (genus.py:857-862).
     assert fqm.FreeQuadraticModule_integer_symmetric.maximal_overlattice is SAGE_MAXIMAL_OVERLATTICE
     assert M.base_ring() == ZZ and M.is_symmetric(), (g.create_genus_label(s), method)
-    assert Genus(M) == s, f"{method}: wrong genus for {g.create_genus_label(s)}"
+    assert same_genus(Genus(M), s), f"{method}: wrong genus for {g.create_genus_label(s)}"
 
 
 def run():
@@ -60,14 +60,26 @@ def run():
             for s in g.all_genus_symbols(rank, 0, d, only_even=False):
                 for c in (2, 3, 6, 15):
                     t = Genus(c * s.representative())
+                    assert t.signature_pair() == s.signature_pair()
                     assert split_unimodular(t)[0] == c
                     cases["content > 1"] += 1
                     check(t, "auto")
                     n += 1
     for k in cases:
         assert cases[k] > 0, f"no case with {k}"
+    check_signature()
     check_fallback()
     print(f"PASS: {n} genera, {cases}")
+
+
+def check_signature():
+    """same_genus tells apart genera that Sage's == confuses (E8 and -E8), and the
+    split returns the right signature for unimodular even genera of both signs."""
+    from sage.all import matrix, CartanMatrix
+    E8 = matrix(ZZ, 8, 8, CartanMatrix(["E", 8]).list())
+    assert Genus(E8) == Genus(-E8) and not same_genus(Genus(E8), Genus(-E8))
+    for G in (Genus(E8), Genus(-E8), Genus(E8.block_sum(-E8))):
+        check(G, "auto")
 
 
 def check_fallback():
@@ -86,7 +98,8 @@ def check_fallback():
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             M = representative(s)
-        assert len(w) == 1 and Genus(M) == s
+        ours = [x for x in w if "not in the genus" in str(x.message)]
+        assert len(ours) == 1 and same_genus(Genus(M), s)
     finally:
         gr._representative = good
 

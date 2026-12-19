@@ -176,7 +176,9 @@ def worker(args):
             M, sec, status, detail = _timed(fn, args.timeout)
             if status == "ok":
                 try:
-                    if Genus(M) != s:
+                    G = Genus(M)
+                    # Sage's == ignores the signature (Genus(E8) == Genus(-E8)).
+                    if G != s or G.signature_pair() != s.signature_pair():
                         status, detail = "wrong", "Genus(rep) != symbol"
                 except Exception as e:
                     status, detail = "error", "check: " + str(e)[:150]
