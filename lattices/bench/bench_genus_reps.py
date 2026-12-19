@@ -13,6 +13,8 @@ It compares the methods discussed in "Efficient enumeration of quadratic lattice
            genus symbol allows (lasVegas.reduceGenus + removeTrivialTerms, the same
            preprocessing 'dh' does), computing a representative of the smaller genus,
            and adding the identity block back.
+  auto     genus_representative.representative: split off the largest unimodular
+           I_{a,b} or U^j + E8^i the symbol allows, then Hanke on the rest.
   dh       Dubey-Holenstein (arXiv:1409.6913), lasVegas.dubeyHolensteinLatticeRepresentative.
            For rank <= 3 it falls back to Sage's representative(), so its rank <= 3
            numbers are not a measurement of Dubey-Holenstein.
@@ -53,7 +55,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 LATTICES = os.path.dirname(HERE)
 
-METHODS = ("sage", "hanke", "hanke_split", "dh", "maxover")
+METHODS = ("sage", "hanke", "hanke_split", "auto", "dh", "maxover")
 FIELDS = ["method", "rank", "n_plus", "n_minus", "det", "only_even", "index", "label",
           "seconds", "status", "max_entry", "detail"]
 
@@ -132,7 +134,7 @@ def worker(args):
     sdet = det if n_minus % 2 == 0 else -det
     only_even = args.only_even or method == "maxover"
 
-    if method in ("hanke", "hanke_split"):
+    if method in ("hanke", "hanke_split", "auto"):
         from hanke_full import install_fast_maximal_overlattice
         install_fast_maximal_overlattice()
     if method in ("dh", "hanke_split"):
@@ -147,6 +149,9 @@ def worker(args):
         lasVegas.dubeyHolensteinLatticeRepresentative(warm)
     elif method == "hanke_split":
         _split_rep(warm)
+    elif method == "auto":
+        from genus_representative import representative
+        representative(warm)
     else:
         Lw = IntegralLattice(warm.representative())
         if method == "maxover":
@@ -158,17 +163,22 @@ def worker(args):
     base = dict(rank=rank, n_plus=n_plus, n_minus=n_minus, det=det, only_even=int(only_even))
     for idx, s in _sample(syms, args.sample):
         label = _label(s)
-        if method in ("sage", "hanke", "hanke_split", "dh"):
+        if method in ("sage", "hanke", "hanke_split", "auto", "dh"):
             if method == "dh":
                 fn = lambda: lasVegas.dubeyHolensteinLatticeRepresentative(s)
             elif method == "hanke_split":
                 fn = lambda: _split_rep(s)
+            elif method == "auto":
+                from genus_representative import representative
+                fn = lambda: representative(s)
             else:
                 fn = s.representative
             M, sec, status, detail = _timed(fn, args.timeout)
             if status == "ok":
                 try:
-                    if Genus(M) != s:
+                    G = Genus(M)
+                    # Sage's == ignores the signature (Genus(E8) == Genus(-E8)).
+                    if G != s or G.signature_pair() != s.signature_pair():
                         status, detail = "wrong", "Genus(rep) != symbol"
                 except Exception as e:
                     status, detail = "error", "check: " + str(e)[:150]
@@ -320,7 +330,7 @@ def summarize(args):
     if not rows:
         sys.exit("no results")
     sigs = sorted({(int(r["rank"]), int(r["n_minus"])) for r in rows})
-    methods = [m for m in ("sage", "hanke", "hanke_split", "dh", "maxover_sage", "maxover_hanke")
+    methods = [m for m in ("sage", "hanke", "hanke_split", "auto", "dh", "maxover_sage", "maxover_hanke")
                if any(r["method"] == m for r in rows)]
     group = defaultdict(list)
     for r in rows:
@@ -367,7 +377,8 @@ def summarize(args):
            "Geometric mean of time(baseline) / time(method) over genera where both succeeded.", "",
            "| rank | sig | comparison | speedup | pairs |", "|---:|:---:|:---|---:|---:|"]
     pairs = [("sage", "hanke"), ("sage", "dh"), ("hanke", "dh"), ("hanke", "hanke_split"),
-             ("dh", "hanke_split"), ("maxover_sage", "maxover_hanke")]
+             ("dh", "hanke_split"), ("hanke_split", "auto"), ("dh", "auto"), ("sage", "auto"),
+             ("maxover_sage", "maxover_hanke")]
     for rank, n_minus in sigs + [(None, None)]:
         sub = rows if rank is None else [r for r in rows if int(r["rank"]) == rank
                                          and int(r["n_minus"]) == n_minus]
